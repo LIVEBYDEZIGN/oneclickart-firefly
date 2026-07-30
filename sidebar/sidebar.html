@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ONECLICKART.ai - Firefly</title>
+  <link rel="stylesheet" href="sidebar.css">
+</head>
+
+<body>
+  <div class="sidebar-container">
+    <!-- Header Banner -->
+    <div class="header">
+      <div class="logo">✨</div>
+      <div class="header-text">
+        <h1>ONECLICKART.AI</h1>
+      </div>
+    </div>
+
+    <!-- Tab Navigation -->
+    <div class="tab-navigation" style="display: none;">
+      <button class="tab-btn active" data-tab="image">Image</button>
+      <button class="tab-btn" data-tab="vector">Vector</button>
+      <button class="tab-btn" data-tab="video">Video</button>
+    </div>
+
+    <!-- Tab Content -->
+    <div class="tab-content-container">
+      <!-- Prompts Section -->
+      <div class="section">
+        <div class="file-upload-area" style="display: none;">
+          <input type="file" id="fileInput" accept=".txt,.csv" hidden>
+          <button id="uploadBtn" class="btn-secondary">Browse File (Optional)</button>
+          <div id="fileName" class="file-name" style="display: none;"></div>
+        </div>
+
+        <!-- Prompt Input -->
+        <div id="promptPreview" class="prompt-preview">
+          <div class="preview-header">
+            <h3>Prompts</h3>
+            <button id="clearPromptsBtn" class="btn-link">Clear</button>
+          </div>
+          <textarea id="promptsTextarea" class="prompts-textarea"
+            placeholder="Type your prompts here (one per line)..."></textarea>
+          <div class="preview-footer" style="margin-top: 4px; display: flex; justify-content: flex-start;">
+            <span id="promptCount" style="font-size: 11px; color: #a1a1aa;">0 prompts</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Settings -->
+      <div class="section collapsible">
+        <h3 class="collapse-header">Settings <span class="collapse-icon">▼</span></h3>
+        <div class="collapse-content">
+          <div class="setting-group" style="display: none;">
+            <label>Download Folder</label>
+            <div style="display: flex; gap: 5px;">
+              <input type="text" id="baseFolder" value="Firefly_Images" placeholder="Firefly_Images" style="flex: 1;">
+              <button id="applyFolderBtn" class="btn-secondary"
+                style="padding: 2px 8px; font-size: 0.8em;">Apply</button>
+            </div>
+            <div id="currentPathLabel" style="font-size: 0.75em; color: #888; margin-top: 4px; font-style: italic;">
+              Current: Firefly_Images
+            </div>
+          </div>
+          <div class="setting-group checkbox-group" style="display: none;">
+            <label>
+              <input type="checkbox" id="autoDownload">
+              Auto-download on complete
+            </label>
+          </div>
+          <div class="setting-group checkbox-group">
+            <label>
+              <input type="checkbox" id="autoRetry" checked>
+              Auto-retry failed prompts
+            </label>
+          </div>
+          <div class="setting-group checkbox-group"
+            style="margin-top: 8px; border-top: 1px solid rgba(255, 255, 255, 0.08); padding-top: 8px;">
+            <label>
+              <input type="checkbox" id="useTimingInterval" checked>
+              Use Timing Interval (in seconds)
+            </label>
+          </div>
+          <div class="setting-group" id="timingDelayGroup" style="margin-top: 4px;">
+            <input type="number" id="generationDelay" value="15" min="5" style="width: 100%;">
+          </div>
+          <!-- Reference Images Section -->
+          <div class="setting-group" style="margin-top: 10px; border-top: 1px solid rgba(255, 255, 255, 0.08); padding-top: 8px;">
+            <label style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+              <span>🖼️ Reference Images</span>
+              <span id="refImageCount" style="font-size: 0.85em; color: var(--accent-primary);">0/4</span>
+            </label>
+            <input type="file" id="refFileInput" accept="image/jpeg,image/jpg,image/png,image/webp" multiple hidden>
+            <button id="addRefImgBtn" class="btn-secondary" type="button" style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 6px 12px; margin-bottom: 8px;">
+              ➕ Add Reference Images (Max 4)
+            </button>
+            <div id="refImgPreviewContainer" style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px;"></div>
+          </div>
+          <!-- Google Drive Integration -->
+          <div class="setting-group" style="margin-top: 10px; border-top: 1px solid rgba(255, 255, 255, 0.08); padding-top: 8px;">
+            <div id="gdriveHeaderToggle" style="display: flex; justify-content: space-between; align-items: center; cursor: pointer; user-select: none;">
+              <span style="font-weight: 600; font-size: 0.85em; color: #ddd;">☁️ Google Drive Credentials</span>
+              <span id="gdriveToggleIcon" style="font-size: 0.75em; color: #888;">▼</span>
+            </div>
+            <div id="gdriveConfigGroup" style="display: none; margin-top: 8px;">
+              <div class="setting-group">
+                <label>Google Client ID</label>
+                <input type="text" id="gdriveClientId" placeholder="123456789-...apps.googleusercontent.com" style="width: 100%;">
+              </div>
+              <div class="setting-group">
+                <label>Google Drive Folder ID</label>
+                <input type="text" id="gdriveFolderId" placeholder="1A2b3C4d5E6f..." style="width: 100%;">
+              </div>
+              <div class="setting-group">
+                <label>Google Authentication</label>
+                <button id="btnAuthorizeDrive" class="btn-secondary" style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 6px 12px;">
+                  🔑 Connect Google Drive
+                </button>
+                <div id="gdriveAuthStatus" style="font-size: 0.75em; color: #aaa; margin-top: 4px; font-style: italic;">
+                  Not connected
+                </div>
+              </div>
+              <input type="hidden" id="gdriveAccessToken">
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Control Buttons -->
+      <div class="section controls">
+        <button id="startBtn" class="btn-primary" disabled>▶️ Start Generation</button>
+        <button id="publishDriveBtn" class="btn-secondary" style="margin-top: 6px; background: #4F46E5; color: white; border: none; width: 100%; font-weight: bold; padding: 8px 12px; display: flex; align-items: center; justify-content: center; gap: 6px;">🚀 Publish</button>
+        <div class="control-actions hidden" id="controlActions">
+          <button id="pauseBtn" class="btn-secondary">⏸️ Pause</button>
+          <button id="cancelBtn" class="btn-danger">⏹️ Cancel</button>
+        </div>
+      </div>
+
+      <!-- Progress Monitor -->
+      <div class="section" id="progressSection">
+        <h3>Progress</h3>
+        <div class="progress-container">
+          <div class="progress-bar">
+            <div id="progressFill" class="progress-fill"></div>
+          </div>
+          <div class="progress-stats">
+            <div class="stat">
+              <span class="stat-label">Completed:</span>
+              <span id="completedCount" class="stat-value">0/0</span>
+            </div>
+            <div class="stat">
+              <span class="stat-label">Success:</span>
+              <span id="successCount" class="stat-value success">0</span>
+            </div>
+            <div class="stat">
+              <span class="stat-label">Failed:</span>
+              <span id="failedCount" class="stat-value error">0</span>
+            </div>
+            <div class="stat">
+              <span class="stat-label">Time:</span>
+              <span id="elapsedTime" class="stat-value">0s</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Log Console -->
+      <div class="section">
+        <div class="log-header">
+          <h3>Activity Log</h3>
+          <div class="log-actions">
+            <button id="exportLogBtn" class="btn-link">Export</button>
+            <button id="clearLogBtn" class="btn-link">Clear</button>
+          </div>
+        </div>
+        <div id="logConsole" class="log-console"></div>
+      </div>
+
+      <!-- Footer -->
+      <div class="footer" style="text-align: center; margin-top: 14px; padding-top: 10px; border-top: 1.5px solid var(--border-color); font-size: 13px; font-weight: 600; color: #a1a1aa; letter-spacing: 0.5px;">
+        Created by <a href="https://instagram.com/ram1el" target="_blank"
+          style="color: #f6cd46; font-weight: 800; text-decoration: none;">@Ramiel</a>
+      </div>
+    </div>
+  </div>
+
+  <script src="sidebar.js" type="module"></script>
+</body>
+
+</html>

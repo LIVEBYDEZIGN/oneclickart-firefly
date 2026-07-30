@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Privacy Policy — ONECLICKART.ai Firefly Extension</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+      background: #0f0f11;
+      color: #e1e1e3;
+      line-height: 1.7;
+      padding: 40px 20px 80px;
+    }
+    .container { max-width: 720px; margin: 0 auto; }
+    h1 { font-size: 2rem; font-weight: 800; color: #f6cd46; margin-bottom: 8px; }
+    .subtitle { color: #888; font-size: 0.9rem; margin-bottom: 40px; }
+    h2 { font-size: 1.15rem; font-weight: 700; color: #fff; margin: 32px 0 10px; border-bottom: 1px solid #2a2a2e; padding-bottom: 6px; }
+    h3 { font-size: 1rem; color: #bbb; margin-top: 16px; margin-bottom: 8px; }
+    p { margin-bottom: 12px; color: #ccc; }
+    ul { padding-left: 22px; margin-bottom: 12px; color: #ccc; }
+    li { margin-bottom: 6px; }
+    a { color: #f6cd46; text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .badge {
+      display: inline-block;
+      background: #1a1a1e;
+      border: 1px solid #333;
+      border-radius: 6px;
+      padding: 3px 10px;
+      font-size: 0.78rem;
+      color: #aaa;
+      margin-bottom: 20px;
+    }
+    code { background: #1a1a1e; padding: 1px 6px; border-radius: 4px; font-size: 0.88em; color: #f6cd46; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Privacy Policy</h1>
+    <p class="subtitle">ONECLICKART.ai — Firefly Chrome Extension</p>
+    <span class="badge">Last updated: July 30, 2026</span>
+
+    <h2>1. Overview</h2>
+    <p>
+      ONECLICKART.ai – Firefly ("the Extension") is a Chrome browser extension that automates
+      batch content generation on Adobe Firefly (firefly.adobe.com). This privacy policy
+      explains what data the Extension accesses, how it is used, and your rights.
+    </p>
+    <p>
+      <strong>The Extension does not collect, transmit, or share any personal data with the
+      developer or any third party.</strong> All data remains on your device.
+    </p>
+
+    <h2>2. Data the Extension Accesses</h2>
+
+    <h3>2a. Prompts you enter</h3>
+    <p>
+      Text prompts you type or upload are stored temporarily in
+      <code>chrome.storage.local</code> on your device only. They are used solely to drive
+      the automation on the Adobe Firefly page you have open. They are never sent to the
+      developer or any external server.
+    </p>
+
+    <h3>2b. Extension settings</h3>
+    <p>
+      Your configuration (timing delays, folder names, automation preferences) is saved in
+      <code>chrome.storage.local</code> so your settings persist between browser sessions.
+      This data never leaves your device.
+    </p>
+
+    <h3>2c. Reference images</h3>
+    <p>
+      If you upload reference images, they are converted to data URLs and stored in
+      <code>chrome.storage.local</code> on your device only. They are sent directly to
+      Adobe Firefly's interface as part of the automation — they are not transmitted to
+      the developer.
+    </p>
+
+    <h3>2d. Google Drive (optional feature)</h3>
+    <p>
+      If you choose to use the optional Google Drive upload feature, the Extension will
+      request a Google OAuth access token. This token grants the Extension permission to
+      upload generated files to your Google Drive using the <code>drive.file</code> scope
+      (it can only access files it creates — not your entire Drive).
+    </p>
+    <ul>
+      <li>The token is stored in <code>chrome.storage.local</code> on your device only.</li>
+      <li>The token is used exclusively to upload generated images to your Google Drive folder.</li>
+      <li>The developer does not have access to your Google account, tokens, or Drive files.</li>
+      <li>You can disconnect at any time by revoking access at
+          <a href="https://myaccount.google.com/permissions" target="_blank">myaccount.google.com/permissions</a>.</li>
+    </ul>
+
+    <h3>2e. Tab and page information</h3>
+    <p>
+      The Extension reads the URL of your current tab to determine whether you are on
+      <code>firefly.adobe.com</code>. It accesses the page's DOM solely to automate
+      Adobe Firefly's interface on your behalf. No page content is transmitted externally.
+    </p>
+
+    <h2>3. Data the Extension Does NOT Collect</h2>
+    <ul>
+      <li>No browsing history</li>
+      <li>No personal identifiers (name, email, IP address)</li>
+      <li>No analytics, telemetry, or crash reporting</li>
+      <li>No advertising identifiers</li>
+      <li>No data is ever transmitted to the developer's servers</li>
+    </ul>
+
+    <h2>4. Third-Party Services</h2>
+    <p>
+      The Extension interacts with two external services on your behalf and only when
+      you explicitly trigger an action:
+    </p>
+    <ul>
+      <li>
+        <strong>Adobe Firefly</strong> (<code>firefly.adobe.com</code>) — The Extension
+        automates the Firefly interface you already have open. Your Adobe credentials and
+        generated content are governed by Adobe's own
+        <a href="https://www.adobe.com/privacy/policy.html" target="_blank">Privacy Policy</a>.
+      </li>
+      <li>
+        <strong>Google Drive</strong> (<code>googleapis.com</code>) — Only used if you
+        explicitly connect Google Drive and initiate an upload. Governed by
+        <a href="https://policies.google.com/privacy" target="_blank">Google's Privacy Policy</a>.
+      </li>
+    </ul>
+
+    <h2>5. Permissions Justification</h2>
+    <ul>
+      <li><strong>activeTab / tabs</strong> — Detects whether you are on a Firefly tab before opening the sidebar or injecting automation scripts.</li>
+      <li><strong>storage</strong> — Saves your prompts, settings, and (optionally) OAuth token locally on your device.</li>
+      <li><strong>downloads</strong> — Intercepts downloads from Adobe Firefly to rename files intelligently and organize them into folders.</li>
+      <li><strong>scripting</strong> — Injects the automation script into the Firefly page to drive the UI on your behalf.</li>
+      <li><strong>sidePanel</strong> — Displays the extension control panel as a Chrome sidebar.</li>
+      <li><strong>identity</strong> — Obtains a Google OAuth token for the optional Google Drive upload feature. Only invoked when you click "Connect Google Drive".</li>
+    </ul>
+
+    <h2>6. Data Retention</h2>
+    <p>
+      All data stored by this Extension lives in <code>chrome.storage.local</code> on your
+      device. It is automatically deleted when you uninstall the Extension. You can also
+      clear it manually via the "Clear" buttons within the extension.
+    </p>
+
+    <h2>7. Children's Privacy</h2>
+    <p>
+      This Extension is not directed at children under 13 and does not knowingly collect
+      information from children.
+    </p>
+
+    <h2>8. Changes to This Policy</h2>
+    <p>
+      If this policy changes materially, the "Last updated" date above will be updated.
+      Continued use of the Extension after changes constitutes acceptance.
+    </p>
+
+    <h2>9. Contact</h2>
+    <p>
+      Questions about this privacy policy? Contact the developer:
+      <a href="https://instagram.com/ram1el" target="_blank">@Ramiel on Instagram</a>
+    </p>
+  </div>
+</body>
+</html>

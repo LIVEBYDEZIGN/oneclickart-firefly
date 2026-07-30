@@ -1,0 +1,60 @@
+{
+  "manifest_version": 3,
+  "name": "ONECLICKART.ai - Firefly",
+  "version": "1.0.1",
+  "description": "Batch-generate images on Adobe Firefly: upload prompts, auto-download results, track progress, and publish to Google Drive.",
+  "icons": {
+    "16": "assets/icons/icon16.png",
+    "48": "assets/icons/icon48.png",
+    "128": "assets/icons/icon128.png"
+  },
+  "permissions": [
+    "activeTab",
+    "tabs",
+    "storage",
+    "downloads",
+    "scripting",
+    "sidePanel",
+    "identity"
+  ],
+  "host_permissions": [
+    "*://firefly.adobe.com/*",
+    "https://www.googleapis.com/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "*://firefly.adobe.com/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": false
+    }
+  ],
+  "side_panel": {
+    "default_path": "sidebar/sidebar.html"
+  },
+  "action": {
+    "default_title": "ONECLICKART.ai - Firefly",
+    "default_icon": {
+      "16": "assets/icons/icon16.png",
+      "48": "assets/icons/icon48.png",
+      "128": "assets/icons/icon128.png"
+    }
+  },
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "modules/*.js"
+      ],
+      "matches": [
+        "*://firefly.adobe.com/*"
+      ]
+    }
+  ]
+}

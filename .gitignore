@@ -1,0 +1,20 @@
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Backup / temp files
+*.broken
+*.backup
+*_backup*
+*.partial
+*_original.png
+
+# Build artifacts
+*.zip
+*.crx
+*.pem
+
+# Dev files (don't ship to store, but keep in repo for reference)
+# Uncomment to exclude:
+# MARKETING_DESCRIPTION.md
