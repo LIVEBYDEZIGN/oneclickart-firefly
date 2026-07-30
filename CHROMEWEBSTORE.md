@@ -103,7 +103,7 @@ Fill in the CWS "Privacy practices" disclosure form as follows:
 | Does your extension use chrome.storage.sync? | No (uses .local only) |
 | Does your extension use identity/OAuth? | Yes — optional Google Drive feature only |
 
-**Privacy Policy URL:** `[URL where you host privacy-policy.html]`
+**Privacy Policy URL:** `https://livebydezign.github.io/oneclickart-firefly/`
 
 > ⚠️ You MUST host privacy-policy.html on a live public URL before submitting.
 > Recommended: Push to GitHub Pages (e.g. https://yourusername.github.io/firefly-privacy/)
