@@ -428,6 +428,18 @@ if (window.fireflyAutoInitialized) {
     }
 
     /**
+     * A content script keeps running in the page after the extension is reloaded
+     * or auto-updated by Chrome, but its chrome.* APIs are severed — chrome.storage
+     * and chrome.runtime become undefined. Detect that so we can tell the user to
+     * refresh rather than throw an opaque TypeError.
+     */
+    function isExtensionContextAlive() {
+        return typeof chrome !== 'undefined' && !!chrome.runtime && !!chrome.runtime.id;
+    }
+
+    const STALE_CONTEXT_MESSAGE = 'The extension was updated or reloaded. Please refresh this Firefly page to continue.';
+
+    /**
      * Ask the background service worker for a valid Google Drive token.
      *
      * Token handling deliberately lives in the service worker: chrome.identity
@@ -437,10 +449,21 @@ if (window.fireflyAutoInitialized) {
      * uses (no background timer, no hourly popup).
      */
     async function getDriveToken() {
+        if (!isExtensionContextAlive()) throw new Error(STALE_CONTEXT_MESSAGE);
+
         const response = await chrome.runtime.sendMessage({ type: 'GET_DRIVE_TOKEN' });
+
         if (!response || !response.success) {
             throw new Error(response?.error || 'Could not obtain a Google Drive token.');
         }
+
+        // Guard against a reply that claims success but carries no token — e.g.
+        // another extension context answering the broadcast before the service
+        // worker does. Never dereference it blindly.
+        if (!response.data || !response.data.token) {
+            throw new Error('Google Drive token request returned an empty response. Please reload the Firefly tab and try again.');
+        }
+
         return response.data.token;
     }
 
@@ -549,6 +572,12 @@ if (window.fireflyAutoInitialized) {
         };
 
         btn.onclick = async () => {
+            // This button outlives an extension reload; its chrome APIs do not.
+            if (!isExtensionContextAlive()) {
+                alert(`Publish Error: ${STALE_CONTEXT_MESSAGE}`);
+                return;
+            }
+
             btn.disabled = true;
             btn.innerHTML = '⏳ Publishing...';
             try {

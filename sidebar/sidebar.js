@@ -696,7 +696,28 @@ function renderRefImages() {
 }
 
 // Listen for messages from background
-chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+//
+// Only the notifications below belong to this panel. Anything else — notably
+// GET_DRIVE_TOKEN, which the service worker answers asynchronously — must fall
+// through untouched.
+//
+// chrome.runtime.sendMessage broadcasts to every extension context, so this
+// panel and the service worker both receive each request, and only the FIRST
+// reply reaches the sender. This listener used to reply {success:true} to
+// everything, which meant an open panel always beat the worker and handed the
+// sender an empty response.
+const PANEL_MESSAGE_TYPES = [
+    'PROGRESS_UPDATE',
+    'STATUS_UPDATE',
+    'GENERATION_COMPLETE',
+    'DOWNLOAD_COMPLETE',
+    'BATCH_COMPLETE',
+    'DRIVE_TOKEN_UPDATED'
+];
+
+chrome.runtime.onMessage.addListener((message) => {
+    if (!message || !PANEL_MESSAGE_TYPES.includes(message.type)) return;
+
     switch (message.type) {
         case 'PROGRESS_UPDATE':
             stats.completed = message.data.current;
@@ -737,7 +758,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         }
     }
 
-    sendResponse({ success: true });
+    // Deliberately no sendResponse — these are one-way notifications, and the
+    // service worker already replies to every message it receives.
 });
 
 console.log('Sidebar controller loaded');
