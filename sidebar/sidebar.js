@@ -190,60 +190,44 @@ function setupEventListeners() {
                 return;
             }
 
-            const redirectUri = chrome.identity ? chrome.identity.getRedirectURL() : window.location.href;
-            console.log('🔗 Google Auth Redirect URI:', redirectUri);
-
-            const authUrl = `https://accounts.google.com/o/oauth2/v2/auth?` +
-                `client_id=${encodeURIComponent(clientId)}&` +
-                `response_type=token&` +
-                `redirect_uri=${encodeURIComponent(redirectUri)}&` +
-                `scope=${encodeURIComponent('https://www.googleapis.com/auth/drive.file')}&` +
-                `prompt=consent`;
-
             btnAuthorizeDrive.textContent = '⏳ Signing in...';
 
-            if (chrome.identity && chrome.identity.launchWebAuthFlow) {
-                chrome.identity.launchWebAuthFlow(
-                    { url: authUrl, interactive: true },
-                    async (redirectUrl) => {
-                        btnAuthorizeDrive.textContent = '🔑 Connect Google Drive';
-                        if (chrome.runtime.lastError || !redirectUrl) {
-                            const err = chrome.runtime.lastError?.message || 'Login window closed';
-                            console.warn('Google Auth Error:', err);
-                            addLog(`Auth Note: ${err}`, 'warning');
-                            const token = prompt(`Google popup closed/note: (${err}). If you have an Access Token, paste it here:`);
-                            if (token && token.trim()) {
-                                document.getElementById('gdriveAccessToken').value = token.trim();
-                                updateDriveAuthStatus(true);
-                                await saveSettings();
-                                addLog('Google Drive token saved!', 'success');
-                            }
-                            return;
-                        }
+            // The service worker owns all Drive auth (it's the only context where
+            // chrome.identity exists) and records the token's real expiry, so the
+            // publish path can refresh it silently later instead of failing.
+            try {
+                const response = await chrome.runtime.sendMessage({
+                    type: 'CONNECT_DRIVE',
+                    data: { clientId }
+                });
 
-                        const matches = redirectUrl.match(/access_token=([^&]+)/);
-                        if (matches && matches[1]) {
-                            const token = matches[1];
-                            document.getElementById('gdriveAccessToken').value = token;
-                            const expiresAt = Date.now() + (3600 * 1000) - (10 * 60 * 1000); // 50 mins buffer
-                            updateDriveAuthStatus(true);
-                            await saveSettings();
-                            await chrome.storage.local.set({ gdriveTokenExpiresAt: expiresAt });
-                            addLog('🟢 Google Drive connected successfully!', 'success');
-                        } else {
-                            addLog('Failed to extract access token from Google response', 'error');
-                        }
-                    }
-                );
-            } else {
-                const token = prompt('Enter your Google OAuth Access Token:');
                 btnAuthorizeDrive.textContent = '🔑 Connect Google Drive';
+
+                if (response && response.success) {
+                    document.getElementById('gdriveAccessToken').value = response.data.token;
+                    updateDriveAuthStatus(true);
+                    addLog('🟢 Google Drive connected successfully!', 'success');
+                    return;
+                }
+
+                const err = response?.error || 'Sign-in did not complete';
+                addLog(`Auth Note: ${err}`, 'warning');
+
+                // Escape hatch kept for the settings screen only — never during a
+                // publish, so it can't interrupt a run.
+                const token = prompt(`Google sign-in note: (${err}). If you have an Access Token, paste it here:`);
                 if (token && token.trim()) {
                     document.getElementById('gdriveAccessToken').value = token.trim();
                     updateDriveAuthStatus(true);
                     await saveSettings();
+                    await chrome.storage.local.set({
+                        gdriveTokenExpiresAt: Date.now() + (3600 * 1000) - (60 * 1000)
+                    });
                     addLog('Google Drive token saved!', 'success');
                 }
+            } catch (err) {
+                btnAuthorizeDrive.textContent = '🔑 Connect Google Drive';
+                addLog(`Auth Error: ${err.message}`, 'error');
             }
         });
     }
@@ -742,6 +726,15 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             addLog(`Batch complete: ${message.data.totalProcessed} processed`, 'info');
             resetControls();
             break;
+
+        // The service worker refreshed the token in the background. Mirror it into
+        // the field so a later settings save can't overwrite it with a stale one.
+        case 'DRIVE_TOKEN_UPDATED': {
+            const tokenField = document.getElementById('gdriveAccessToken');
+            if (tokenField) tokenField.value = message.data?.token || '';
+            updateDriveAuthStatus(!!message.data?.token);
+            break;
+        }
     }
 
     sendResponse({ success: true });

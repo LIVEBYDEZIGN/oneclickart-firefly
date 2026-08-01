@@ -264,7 +264,9 @@ if (window.fireflyAutoInitialized) {
                 // Query image element based on Firefly DOM tree (including shadow roots)
                 const imgElement = deepQuerySelector('img[data-testid="firefly-thumbnail-image"], img.thumbnail-image, firefly-thumbnail img, firefly-image-editor-base-image img');
                 if (imgElement && imgElement.src) {
-                    await uploadBlobToGoogleDrive(imgElement.src, settings);
+                    // Fetch a guaranteed-fresh token; a long batch easily outlives one.
+                    const driveToken = await getDriveToken();
+                    await uploadBlobToGoogleDrive(imgElement.src, { ...settings, gdriveAccessToken: driveToken });
                 } else {
                     logToSidebar('⚠️ Could not find generated Firefly thumbnail image to upload to Drive', 'warning');
                 }
@@ -407,6 +409,14 @@ if (window.fireflyAutoInitialized) {
             }
         );
 
+        // Google rejected the token (it can lapse between our check and this call).
+        // Drop it so the next attempt re-authenticates instead of retrying dead
+        // credentials — same recovery the Mama Banana web app uses.
+        if (response.status === 401) {
+            await invalidateDriveToken();
+            throw new Error('Google Drive session expired. Click Publish again to reconnect.');
+        }
+
         if (!response.ok) {
             const errorText = await response.text();
             throw new Error(`Drive API returned status ${response.status}: ${errorText}`);
@@ -417,62 +427,33 @@ if (window.fireflyAutoInitialized) {
         return { id: data.id, filename: filename };
     }
 
-    async function refreshGoogleTokenSilentlyIfNeeded(settings) {
-        const clientId = settings?.gdriveClientId;
-        let accessToken = settings?.gdriveAccessToken;
-
-        if (!clientId || !accessToken) return accessToken;
-
-        try {
-            const data = await chrome.storage.local.get(['gdriveTokenExpiresAt']);
-            const expiresAt = data.gdriveTokenExpiresAt || 0;
-
-            // If token is within 10 minutes of expiry or expired, attempt silent background refresh
-            if (Date.now() > expiresAt - (10 * 60 * 1000)) {
-                console.log('🔄 Google Drive token near expiry, refreshing silently in background...');
-                const redirectUri = chrome.identity ? chrome.identity.getRedirectURL() : window.location.href;
-                const authUrl = `https://accounts.google.com/o/oauth2/v2/auth?` +
-                    `client_id=${encodeURIComponent(clientId)}&` +
-                    `response_type=token&` +
-                    `redirect_uri=${encodeURIComponent(redirectUri)}&` +
-                    `scope=${encodeURIComponent('https://www.googleapis.com/auth/drive.file')}&` +
-                    `prompt=none`;
-
-                const newToken = await new Promise((resolve) => {
-                    if (chrome.identity && chrome.identity.launchWebAuthFlow) {
-                        chrome.identity.launchWebAuthFlow(
-                            { url: authUrl, interactive: false },
-                            (redirectUrl) => {
-                                if (!chrome.runtime.lastError && redirectUrl) {
-                                    const matches = redirectUrl.match(/access_token=([^&]+)/);
-                                    if (matches && matches[1]) {
-                                        resolve(matches[1]);
-                                        return;
-                                    }
-                                }
-                                resolve(null);
-                            }
-                        );
-                    } else {
-                        resolve(null);
-                    }
-                });
-
-                if (newToken) {
-                    console.log('✅ Silent background Google Drive token refresh successful!');
-                    const newExpiresAt = Date.now() + (3600 * 1000) - (10 * 60 * 1000);
-                    await chrome.storage.local.set({
-                        gdriveTokenExpiresAt: newExpiresAt,
-                        settings: { ...settings, gdriveAccessToken: newToken }
-                    });
-                    return newToken;
-                }
-            }
-        } catch (err) {
-            console.warn('Silent token refresh error:', err);
+    /**
+     * Ask the background service worker for a valid Google Drive token.
+     *
+     * Token handling deliberately lives in the service worker: chrome.identity
+     * is not available to content scripts, so it can never be done from here.
+     * The worker returns a cached token when it's still valid, and refreshes it
+     * silently only when it isn't — the same lazy model the Mama Banana web app
+     * uses (no background timer, no hourly popup).
+     */
+    async function getDriveToken() {
+        const response = await chrome.runtime.sendMessage({ type: 'GET_DRIVE_TOKEN' });
+        if (!response || !response.success) {
+            throw new Error(response?.error || 'Could not obtain a Google Drive token.');
         }
+        return response.data.token;
+    }
 
-        return accessToken;
+    /**
+     * Tell the service worker to drop a token Google has rejected, so the next
+     * attempt re-authenticates instead of retrying with dead credentials.
+     */
+    async function invalidateDriveToken() {
+        try {
+            await chrome.runtime.sendMessage({ type: 'CLEAR_DRIVE_TOKEN' });
+        } catch (err) {
+            console.warn('Could not clear the stored Drive token:', err);
+        }
     }
 
     function getCurrentlySelectedImageSrc() {
@@ -508,30 +489,16 @@ if (window.fireflyAutoInitialized) {
     }
 
     async function handlePublishToDrive(settings) {
-        let activeToken = settings?.gdriveAccessToken;
-        const clientId = settings?.gdriveClientId;
         const folderId = settings?.gdriveFolderId;
 
         if (!folderId) {
             throw new Error('Please enter your Google Drive Folder ID in settings first.');
         }
 
-        // If access token is missing or expired, attempt silent refresh or prompt
-        if (!activeToken) {
-            if (clientId) {
-                activeToken = await refreshGoogleTokenSilentlyIfNeeded(settings);
-            }
-            if (!activeToken) {
-                const manualToken = prompt('Google Drive Access Token is required. Please paste your Google OAuth Access Token:');
-                if (manualToken && manualToken.trim()) {
-                    activeToken = manualToken.trim();
-                    settings.gdriveAccessToken = activeToken;
-                    await chrome.storage.local.set({ settings: { ...settings, gdriveAccessToken: activeToken } });
-                } else {
-                    throw new Error('Google Drive access token is required to publish.');
-                }
-            }
-        }
+        // Always ask the service worker rather than trusting the token that came
+        // along with `settings` — that copy may have been read from the panel
+        // before it expired.
+        const activeToken = await getDriveToken();
 
         const imgSrc = getCurrentlySelectedImageSrc();
         if (!imgSrc) {

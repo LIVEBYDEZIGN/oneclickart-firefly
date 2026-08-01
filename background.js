@@ -87,6 +87,39 @@ async function handleMessage(message, sender, sendResponse) {
         sendResponse({ success: true, data: stats });
         break;
 
+      // --- Google Drive auth (see GOOGLE DRIVE TOKEN MANAGER below) ---
+      case 'GET_DRIVE_TOKEN': {
+        const token = await getValidDriveToken({
+          allowInteractive: message.data?.allowInteractive !== false
+        });
+        sendResponse({ success: true, data: { token } });
+        break;
+      }
+
+      case 'CLEAR_DRIVE_TOKEN': {
+        await clearDriveToken();
+        sendResponse({ success: true });
+        break;
+      }
+
+      case 'CONNECT_DRIVE': {
+        const clientId = (message.data?.clientId || '').trim();
+        if (!clientId) throw new Error('Please enter your Google Client ID first.');
+
+        // Persist the client ID first so getValidDriveToken() can find it.
+        const stored = await chrome.storage.local.get(['settings']);
+        await chrome.storage.local.set({
+          settings: { ...(stored.settings || {}), gdriveClientId: clientId }
+        });
+
+        const result = await launchDriveAuth(clientId, true);
+        if (!result) throw new Error('Google sign-in was cancelled or closed.');
+
+        await persistDriveToken(result.token, result.expiresIn);
+        sendResponse({ success: true, data: { token: result.token } });
+        break;
+      }
+
       default:
         sendResponse({ success: false, error: 'Unknown message type' });
     }
@@ -364,6 +397,141 @@ chrome.downloads.onDeterminingFilename.addListener((item, suggest) => {
 
   return true;
 });
+
+// ============================================
+// GOOGLE DRIVE TOKEN MANAGER
+// ============================================
+// Mirrors the Mama Banana web app: the access token is refreshed LAZILY — at the
+// moment an upload actually needs it — never on a background timer. Google's
+// browser flow issues ~1h tokens and no refresh token, so a timer would just
+// produce an unexplained popup every hour.
+//
+// This lives in the service worker because chrome.identity is NOT available to
+// content scripts. The previous in-page refresh could never succeed there.
+
+const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
+
+// Treat a token as expired one minute early, so it can't die mid-upload.
+const TOKEN_EXPIRY_SAFETY_MS = 60 * 1000;
+
+async function getDriveAuthState() {
+  const data = await chrome.storage.local.get(['settings', 'gdriveTokenExpiresAt']);
+  const settings = data.settings || {};
+  return {
+    clientId: settings.gdriveClientId || '',
+    token: settings.gdriveAccessToken || '',
+    expiresAt: data.gdriveTokenExpiresAt || 0
+  };
+}
+
+// Equivalent of Mama Banana's hasValidToken(): present AND not expired.
+function isDriveTokenValid(state) {
+  return !!state.token && Date.now() < state.expiresAt;
+}
+
+async function persistDriveToken(token, expiresInSeconds) {
+  const data = await chrome.storage.local.get(['settings']);
+  const settings = data.settings || {};
+  const expiresAt = Date.now() + (expiresInSeconds * 1000) - TOKEN_EXPIRY_SAFETY_MS;
+
+  await chrome.storage.local.set({
+    settings: { ...settings, gdriveAccessToken: token },
+    gdriveTokenExpiresAt: expiresAt
+  });
+
+  // Keep an open sidebar's token field in sync, so a later settings save can't
+  // write the stale token back over the fresh one.
+  chrome.runtime.sendMessage({ type: 'DRIVE_TOKEN_UPDATED', data: { token } }).catch(() => { });
+
+  return token;
+}
+
+async function clearDriveToken() {
+  const data = await chrome.storage.local.get(['settings']);
+  const settings = data.settings || {};
+  await chrome.storage.local.set({
+    settings: { ...settings, gdriveAccessToken: '' },
+    gdriveTokenExpiresAt: 0
+  });
+  chrome.runtime.sendMessage({ type: 'DRIVE_TOKEN_UPDATED', data: { token: '' } }).catch(() => { });
+}
+
+/**
+ * Run Google's OAuth flow. interactive=false attempts a silent refresh that
+ * succeeds when the user still has a live Google session and has already
+ * consented — the common case. Resolves null on any failure so the caller can
+ * decide whether to escalate.
+ */
+function launchDriveAuth(clientId, interactive) {
+  return new Promise((resolve) => {
+    if (!chrome.identity || !chrome.identity.launchWebAuthFlow) {
+      console.warn('chrome.identity unavailable in this context');
+      resolve(null);
+      return;
+    }
+
+    const redirectUri = chrome.identity.getRedirectURL();
+    let authUrl = `https://accounts.google.com/o/oauth2/v2/auth?` +
+      `client_id=${encodeURIComponent(clientId)}&` +
+      `response_type=token&` +
+      `redirect_uri=${encodeURIComponent(redirectUri)}&` +
+      `scope=${encodeURIComponent(DRIVE_SCOPE)}`;
+
+    // prompt=none asks Google to return immediately rather than render any UI.
+    if (!interactive) authUrl += '&prompt=none';
+
+    chrome.identity.launchWebAuthFlow({ url: authUrl, interactive }, (redirectUrl) => {
+      if (chrome.runtime.lastError || !redirectUrl) {
+        console.log(`Drive auth (interactive=${interactive}) did not return a token:`,
+          chrome.runtime.lastError?.message || 'no redirect URL');
+        resolve(null);
+        return;
+      }
+
+      const tokenMatch = redirectUrl.match(/[#&?]access_token=([^&]+)/);
+      if (!tokenMatch) {
+        resolve(null);
+        return;
+      }
+
+      // Google reports the real lifetime; fall back to 1h if it's ever absent.
+      const expiresMatch = redirectUrl.match(/[#&?]expires_in=([^&]+)/);
+      const expiresIn = Number(expiresMatch && expiresMatch[1]) || 3600;
+
+      resolve({ token: decodeURIComponent(tokenMatch[1]), expiresIn });
+    });
+  });
+}
+
+/**
+ * The single entry point for "give me a token I can upload with".
+ * Cached if still valid → silent refresh → interactive sign-in as last resort.
+ */
+async function getValidDriveToken({ allowInteractive = true } = {}) {
+  const state = await getDriveAuthState();
+
+  if (isDriveTokenValid(state)) return state.token;
+
+  if (!state.clientId) {
+    throw new Error('Google Client ID is not set. Open the extension panel and connect Google Drive first.');
+  }
+
+  console.log('🔄 Drive token missing or expired — refreshing silently...');
+  let result = await launchDriveAuth(state.clientId, false);
+
+  if (!result && allowInteractive) {
+    console.log('🔑 Silent refresh unavailable — asking Google interactively...');
+    result = await launchDriveAuth(state.clientId, true);
+  }
+
+  if (!result) {
+    throw new Error('Google Drive sign-in failed or was cancelled. Please reconnect Google Drive in the extension panel.');
+  }
+
+  await persistDriveToken(result.token, result.expiresIn);
+  console.log('✅ Drive token refreshed');
+  return result.token;
+}
 
 // ============================================
 // SETTINGS STORAGE
